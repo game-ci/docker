@@ -441,6 +441,30 @@ RUN echo "$version-$module" | grep -q -vP '^2022\.1\..*android' \
   && "${JAVA_HOME}/bin/javac" -version
 
 #=======================================================================================
+# [2022.x/2023.x/6000+-android] Check that the OpenJDK matches the editor
+# Unity requires OpenJDK 8 for 2022.1, 11 for 2022.2 to 2023.x and 17 for 6000 and later:
+# https://docs.unity.com/en-us/engine/6000.0/manual/platform-specific/android/getting-started/sdksetup/supported-dependency-versions
+# A mismatch means the Hub installed modules from the wrong release metadata,
+# which also gets the NDK and SDK tools wrong (https://github.com/game-ci/docker/issues/312).
+#=======================================================================================
+RUN echo "$version-$module" | grep -q -vP '^(202[2-9]|[6-9][0-9]{3}|[1-9][0-9]{4,}).*android' \
+  && exit 0 \
+  || : \
+  && . ~/.bashrc \
+  && case "$version" in \
+    2022.1.*) expectedJavaVersion='1\.8' ;; \
+    2022.*|2023.*) expectedJavaVersion='11' ;; \
+    *) expectedJavaVersion='17' ;; \
+  esac \
+  && javaVersion=$("${JAVA_HOME}/bin/java" -version 2>&1 | head -n 1) \
+  && echo "OpenJDK: $javaVersion" \
+  && if ! echo "$javaVersion" | grep -qP "version \"${expectedJavaVersion}[.\"]"; then \
+    echo "Unity $version requires OpenJDK $expectedJavaVersion, but the Hub installed: $javaVersion"; \
+    exit 1; \
+  fi \
+  && "${JAVA_HOME}/bin/javac" -version
+
+#=======================================================================================
 # [2019.x/2020.x-android] Accept Android SDK licenses via old sdkmanager
 #=======================================================================================
 RUN echo "$version-$module" | grep -q -vP '^(20(19|20)).*android' \
