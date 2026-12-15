@@ -30,13 +30,15 @@ if ($Env:version -match '^2022\.1\.')
   Remove-Item $archive
 }
 
-# Unity requires OpenJDK 8 for 2022.1, 11 for 2022.2 to 2023.x and 17 for 6000 and later:
+# Unity requires OpenJDK 8 for 2022.1, 11 for 2022.2 to 2023.3.0b6 and 17 for 2023.3.0b7 and later:
 # https://docs.unity.com/en-us/engine/6000.0/manual/platform-specific/android/getting-started/sdksetup/supported-dependency-versions
 # A mismatch means the Hub installed modules from the wrong release metadata,
 # which also gets the NDK and SDK tools wrong (https://github.com/game-ci/docker/issues/312).
 $expectedJavaVersion = switch -Regex ($Env:version)
 {
   '^2022\.1\.' { '1\.8'; break }
+  '^2023\.3\.0(a[0-9]+|b[1-6])$' { '11'; break }
+  '^2023\.3\.' { '17'; break }
   '^202[23]\.' { '11'; break }
   '^20' { $null; break }
   default { '17' }

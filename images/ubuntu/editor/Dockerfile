@@ -442,7 +442,7 @@ RUN echo "$version-$module" | grep -q -vP '^2022\.1\..*android' \
 
 #=======================================================================================
 # [2022.x/2023.x/6000+-android] Check that the OpenJDK matches the editor
-# Unity requires OpenJDK 8 for 2022.1, 11 for 2022.2 to 2023.x and 17 for 6000 and later:
+# Unity requires OpenJDK 8 for 2022.1, 11 for 2022.2 to 2023.3.0b6 and 17 for 2023.3.0b7 and later:
 # https://docs.unity.com/en-us/engine/6000.0/manual/platform-specific/android/getting-started/sdksetup/supported-dependency-versions
 # A mismatch means the Hub installed modules from the wrong release metadata,
 # which also gets the NDK and SDK tools wrong (https://github.com/game-ci/docker/issues/312).
@@ -453,6 +453,8 @@ RUN echo "$version-$module" | grep -q -vP '^(202[2-9]|[6-9][0-9]{3}|[1-9][0-9]{4
   && . ~/.bashrc \
   && case "$version" in \
     2022.1.*) expectedJavaVersion='1\.8' ;; \
+    2023.3.0a*|2023.3.0b[1-6]) expectedJavaVersion='11' ;; \
+    2023.3.*) expectedJavaVersion='17' ;; \
     2022.*|2023.*) expectedJavaVersion='11' ;; \
     *) expectedJavaVersion='17' ;; \
   esac \
