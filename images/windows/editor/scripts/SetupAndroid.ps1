@@ -28,7 +28,23 @@ if ($Env:version -match '^2022\.1\.')
   Remove-Item $JAVA_HOME -Recurse -Force
   Expand-Archive -Path $archive -DestinationPath $JAVA_HOME
   Remove-Item $archive
+}
 
+# Unity requires OpenJDK 8 for 2022.1, 11 for 2022.2 to 2023.3.0b6 and 17 for 2023.3.0b7 and later:
+# https://docs.unity.com/en-us/engine/6000.0/manual/platform-specific/android/getting-started/sdksetup/supported-dependency-versions
+# A mismatch means the Hub installed modules from the wrong release metadata,
+# which also gets the NDK and SDK tools wrong (https://github.com/game-ci/docker/issues/312).
+$expectedJavaVersion = switch -Regex ($Env:version)
+{
+  '^2022\.1\.' { '1\.8'; break }
+  '^2023\.3\.0(a[0-9]+|b[1-6])$' { '11'; break }
+  '^2023\.3\.' { '17'; break }
+  '^202[23]\.' { '11'; break }
+  '^20' { $null; break }
+  default { '17' }
+}
+if ($expectedJavaVersion)
+{
   # java prints its version to stderr, which PowerShell wraps in error records: read it under
   # 'Continue' and keep only each record's text
   $ErrorActionPreference = 'Continue'
@@ -36,7 +52,8 @@ if ($Env:version -match '^2022\.1\.')
   $javaExitCode = $LASTEXITCODE
   $ErrorActionPreference = 'Stop'
   Write-Host $javaVersion
-  if ($javaExitCode -ne 0 -or $javaVersion -notmatch 'version "1\.8\.') { throw "OpenJDK 8 at $JAVA_HOME does not report Java 1.8 (exit code $javaExitCode)" }
+  if ($javaExitCode -ne 0) { throw "java at $JAVA_HOME exited with code $javaExitCode" }
+  if ($javaVersion -notmatch "version `"$expectedJavaVersion[.`"]") { throw "Unity $Env:version requires OpenJDK $expectedJavaVersion, but $JAVA_HOME reports: $javaVersion" }
   if (-not (Test-Path "$JAVA_HOME/bin/javac.exe")) { throw "javac.exe is missing from $JAVA_HOME" }
 }
 
