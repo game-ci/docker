@@ -26,6 +26,25 @@ unity-editor help
 
 ⚠ Note that the `help`-command currently does not work, but other commands do.
 
+## CoreCLR (Experimental)
+
+From Unity 6000.7, these images build players with the CoreCLR scripting back end:
+
+| Image module      | Target platform     | Also installs            |
+|-------------------|---------------------|--------------------------|
+| `linux-coreclr`   | StandaloneLinux64   | `linux-server-coreclr`   |
+| `windows-coreclr` | StandaloneWindows64 | `windows-server-coreclr` |
+| `mac-coreclr`     | StandaloneOSX       |                          |
+
+example
+
+```bash
+docker run -it --rm unityci/editor:ubuntu-6000.7.0f1-linux-coreclr-4 bash
+```
+
+Set the project's scripting back end to CoreCLR (Experimental) in the Player settings.
+Unity ships the macOS CoreCLR player for Apple silicon only.
+
 ## Semaphore EINTR shim
 
 The editor's texture compressor (Crunch) aborts an import with

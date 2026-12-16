@@ -101,9 +101,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       versions: ${{ steps.setup.outputs.versions }}
+      linuxModules: ${{ steps.setup.outputs.linuxModules }}
       linuxExcludes: ${{ steps.setup.outputs.linuxExcludes }}
       windowsExcludes: ${{ steps.setup.outputs.windowsExcludes }}
     steps:
+      - uses: actions/checkout@v7
+      - name: Test the target platform list
+        run: .github/workflows/scripts/ubuntu_editor_target_platforms.test.sh
       - name: "Setup build matrix"
         id: setup
         run: |
@@ -113,8 +117,17 @@ jobs:
           echo "Versions: $VERSIONS"
           echo "versions=$VERSIONS" >> "$GITHUB_OUTPUT"
 
-          LINUX_EXCLUDES=$(echo "$LINUX_EXCLUDES" | jq -s -c 'flatten')
+          # Test every module that the release workflow builds, for the versions it builds them for.
+          LINUX_TARGET_PLATFORMS=$(for version in $(echo "$VERSIONS" | jq -r '.[]'); do
+            .github/workflows/scripts/ubuntu_editor_target_platforms.sh "$version" | jq -c --arg version "$version" '{version: $version, modules: .}'
+          done | jq -s -c '.')
+          LINUX_MODULES=$(echo "$LINUX_TARGET_PLATFORMS" | jq -c '[.[].modules[]] | unique')
+          LINUX_EXCLUDES=$(echo "$LINUX_TARGET_PLATFORMS" | jq -c --argjson all "$LINUX_MODULES" \
+            'map(.version as $version | ($all - .modules) | map({version: $version, module: .})) | flatten')
           WINDOWS_EXCLUDES=$(echo "$WINDOWS_EXCLUDES" | jq -s -c 'flatten')
+
+          echo "Linux Modules: $LINUX_MODULES"
+          echo "linuxModules=$LINUX_MODULES" >> "$GITHUB_OUTPUT"
 
           echo "Linux Excludes: $LINUX_EXCLUDES"
           echo "Windows Excludes: $WINDOWS_EXCLUDES"
@@ -256,14 +269,7 @@ jobs:
       matrix:
         # The latest patch versions for each minor version.
         version: ${{ fromJson(needs.build-matrix.outputs.versions) }}
-        module:
-          - base
-          - linux-il2cpp
-          - windows-mono
-          - mac-mono
-          - ios
-          - android
-          - webgl
+        module: ${{ fromJson(needs.build-matrix.outputs.linuxModules) }}
         include:
           - module: base
             platform: StandaloneLinux64
@@ -279,6 +285,12 @@ jobs:
             platform: Android
           - module: webgl
             platform: WebGL
+          - module: linux-coreclr
+            platform: StandaloneLinux64
+          - module: windows-coreclr
+            platform: StandaloneWindows64
+          - module: mac-coreclr
+            platform: StandaloneOSX
         exclude: ${{ fromJson(needs.build-matrix.outputs.linuxExcludes) }}
 
     steps:
@@ -387,10 +399,18 @@ jobs:
             if [ "$status" -eq 124 ]; then echo "::error::The editor did not exit within 180 seconds"; exit 1; fi
             grep -q "Successfully connected to LicensingClient on channel: \"LicenseClient-unity\"" /tmp/editor.log'
       - name: Setup to test
+        env:
+          MODULE: ${{ matrix.module }}
         run: |
           # For 'linux-il2cpp' module, switch the script backend to 'IL2CPP'
           if [ "${{ matrix.module }}" = "linux-il2cpp" ] ; then
             mv -f reference-project-test/ProjectSettings/ProjectSettings_il2cpp.asset reference-project-test/ProjectSettings/ProjectSettings.asset
+          fi
+
+          # For CoreCLR modules, switch the Standalone scripting backend to 'CoreCLR' (ScriptingImplementation.CoreCLR = 3)
+          if [[ "$MODULE" == *-coreclr ]] ; then
+            sed -i -e '/^  scriptingBackend:$/,/^  [^ ]/ s/^    Standalone: .*$/    Standalone: 3/' reference-project-test/ProjectSettings/ProjectSettings.asset
+            grep -A2 '^  scriptingBackend:$' reference-project-test/ProjectSettings/ProjectSettings.asset | grep -q '^    Standalone: 3$'
           fi
 
           # For editors prior to 2020, use built-in packages. Otherwise use the packages.json with the necessary packages.
@@ -416,6 +436,17 @@ jobs:
           projectPath: reference-project-test
           targetPlatform: ${{ matrix.platform }}
           allowDirtyBuild: true
+      - name: Validate CoreCLR player
+        # Only run if not a PR, as only then is the project built
+        if: github.base_ref == '' && endsWith(matrix.module, '-coreclr')
+        run: |
+          runtime=$(find build -type f \( -name libcoreclr.so -o -name coreclr.dll -o -name libcoreclr.dylib \) | head -n 1)
+          if [ -z "$runtime" ]; then
+            echo "::error::The ${{ matrix.platform }} player has no CoreCLR runtime"
+            find build -maxdepth 4 | head -n 50
+            exit 1
+          fi
+          echo "CoreCLR runtime: $runtime"
       - name: Open project as any uid
         # Only run if not a PR as we need access to secrets
         if: github.base_ref == '' && matrix.module == 'base'

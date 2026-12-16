@@ -42,31 +42,31 @@ RUN for mod in $module; do \
 	# Set execute permissions for modules
 	&& chmod -R 755 /opt/unity/editors/$version/Editor/Data/PlaybackEngines
 
-RUN if ! echo "$version-$module" | grep -qP '^(2021.2.(?![0-4](?![0-9]))|2021.[3-9]|202[2-9]|[6-9][0-9]{3}|[1-9][0-9]{4,}).*linux'; then \
+# Each Linux or Windows module also gets that platform's dedicated server module; CoreCLR modules get its CoreCLR variant.
+RUN if ! echo "$version" | grep -qP '^(2021.2.(?![0-4](?![0-9]))|2021.[3-9]|202[2-9]|[6-9][0-9]{3}|[1-9][0-9]{4,})'; then \
       exit 0; \
     fi; \
-    if jq -e 'any(.[]; .id == "linux-server" and .selected == true)' "/opt/unity/editors/$version/modules.json" > /dev/null; then \
-      echo "linux-server already selected; skipping auto-install"; \
-      exit 0; \
-    fi; \
-    timeout --kill-after=1m "$installTimeout" unity-hub install-modules --version "$version" --module "linux-server" --childModules > /var/log/install-module-linux-server.log 2>&1; \
-    status=$?; \
-    cat /var/log/install-module-linux-server.log; \
-    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then echo "Installing module linux-server timed out after $installTimeout"; exit 1; fi; \
-    ! grep -Eq 'Missing module|Completed with errors|Failed to execute the command due the following|^Error:' /var/log/install-module-linux-server.log;
-
-RUN if ! echo "$version-$module" | grep -qP '^(2021.2.(?![0-4](?![0-9]))|2021.[3-9]|202[2-9]|[6-9][0-9]{3}|[1-9][0-9]{4,}).*windows'; then \
-      exit 0; \
-    fi; \
-    if jq -e 'any(.[]; .id == "windows-server" and .selected == true)' "/opt/unity/editors/$version/modules.json" > /dev/null; then \
-      echo "windows-server already selected; skipping auto-install"; \
-      exit 0; \
-    fi; \
-    timeout --kill-after=1m "$installTimeout" unity-hub install-modules --version "$version" --module "windows-server" --childModules > /var/log/install-module-windows-server.log 2>&1; \
-    status=$?; \
-    cat /var/log/install-module-windows-server.log; \
-    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then echo "Installing module windows-server timed out after $installTimeout"; exit 1; fi; \
-    ! grep -Eq 'Missing module|Completed with errors|Failed to execute the command due the following|^Error:' /var/log/install-module-windows-server.log;
+    serverModules=$(for mod in $module; do \
+      for platform in linux windows; do \
+        case "$mod" in \
+          *-coreclr) if [ "$mod" = "$platform-coreclr" ]; then echo "$platform-server-coreclr"; fi ;; \
+          *"$platform"*) echo "$platform-server" ;; \
+        esac; \
+      done; \
+    done | sort -u); \
+    for serverModule in $serverModules; do \
+      if jq -e --arg id "$serverModule" 'any(.[]; .id == $id and .selected == true)' "/opt/unity/editors/$version/modules.json" > /dev/null; then \
+        echo "$serverModule already selected; skipping auto-install"; \
+        continue; \
+      fi; \
+      timeout --kill-after=1m "$installTimeout" unity-hub install-modules --version "$version" --module "$serverModule" --childModules > "/var/log/install-module-$serverModule.log" 2>&1; \
+      status=$?; \
+      cat "/var/log/install-module-$serverModule.log"; \
+      if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then echo "Installing module $serverModule timed out after $installTimeout"; exit 1; fi; \
+      if grep -Eq 'Missing module|Completed with errors|Failed to execute the command due the following|^Error:' "/var/log/install-module-$serverModule.log"; then \
+        exit 1; \
+      fi; \
+    done
 
 # Let any user read the editor, so containers that run as a non-root user can compile.
 # Some files ship readable by their owner only (such as Mono's class libraries).
