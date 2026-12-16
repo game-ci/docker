@@ -12,20 +12,31 @@ on:
 # https://developer.github.com/webhooks/event-payloads/#repository_dispatch
 
 jobs:
+  targetPlatforms:
+    name: "📋 List target platforms"
+    runs-on: ubuntu-latest
+    outputs:
+      targetPlatforms: ${{ steps.list.outputs.targetPlatforms }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: List target platforms for this editor version
+        id: list
+        env:
+          EDITOR_VERSION: ${{ github.event.client_payload.editorVersion }}
+        run: |
+          targetPlatforms=$(.github/workflows/scripts/ubuntu_editor_target_platforms.sh "$EDITOR_VERSION")
+          echo "Target platforms for $EDITOR_VERSION: $targetPlatforms"
+          echo "targetPlatforms=$targetPlatforms" >> "$GITHUB_OUTPUT"
+
   buildImage:
     name: "🛠 Build unityci/editor (${{ matrix.targetPlatform }})"
+    needs: targetPlatforms
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        targetPlatform:
-          - base # Base is a special name, which indicates that no modules are installed, like with linux-mono on ubuntu
-          - linux-il2cpp
-          - windows-mono
-          - mac-mono
-          - ios
-          - android
-          - webgl
+        targetPlatform: ${{ fromJson(needs.targetPlatforms.outputs.targetPlatforms) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
