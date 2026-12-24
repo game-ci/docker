@@ -1,5 +1,6 @@
 # Builds this repository for Anthropic's OSS Scanner (https://red.anthropic.com/oss-scanner/).
 # The scan itself runs offline, so everything the checks need is fetched here.
+# Not named "Dockerfile", because the Test workflow builds every image when a file of that name changes.
 #
 # It starts from our published base image, so the scanner sees a real one instead of only its Dockerfile.
 # Hub and editor images are left out: they hold Unity's own software, which is not ours to have scanned.
