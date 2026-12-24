@@ -1,0 +1,2 @@
+# Replaces the root .dockerignore for this build only: that one hides .github/, which is in scope.
+**/node_modules
