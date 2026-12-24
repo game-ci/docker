@@ -1,0 +1,6 @@
+# Replaces the root .dockerignore for this build only: that one hides .github/, which is in scope.
+# The scanner adds its own clean .git, so a local one, which may hold credentials, never enters the image.
+**/.git
+**/node_modules
+# The test projects stay in, though they are out of scope: without them Git reports them as deleted,
+# and a suggested patch could then delete them.
